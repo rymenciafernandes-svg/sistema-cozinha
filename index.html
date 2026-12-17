@@ -3127,8 +3127,6 @@
                     </div>
                   </div>
                 </form>
-                )}
-                {tipoCadastroProduto === 'combo' && <div className="mb-6">{renderComboManager()}</div>}
 
                 <div className="bg-[#161616] border border-[#262626] rounded-xl p-4 sm:p-5 overflow-hidden shadow-sm">
                   <h2 className="text-xs sm:text-sm font-bold text-white mb-3">Histórico Completo</h2>
@@ -3196,6 +3194,8 @@
                     </div>
                   </div>
                 </form>
+                )}
+                {tipoCadastroProduto === 'combo' && <div className="mb-6">{renderComboManager()}</div>}
 
                 <div className="bg-[#161616] border border-[#262626] rounded-xl p-4 sm:p-5 overflow-hidden shadow-sm">
                   <h2 className="text-xs sm:text-sm font-bold text-white mb-3">Itens Registados ({produtos.length})</h2>
