@@ -1210,6 +1210,7 @@
       const [comboLoading, setComboLoading] = useState(false);
       const [comboError, setComboError] = useState('');
       const [comboEditorOpen, setComboEditorOpen] = useState(false);
+      const [tipoCadastroProduto, setTipoCadastroProduto] = useState('produto');
 
       // Pedidos recebidos pelo cardápio público
       const [pedidosOnline, setPedidosOnline] = useState([]);
@@ -1599,6 +1600,63 @@
           if(result.error)throw result.error;
           await carregarCombos();
         }catch(err){setComboError('Erro ao excluir: '+err.message);await carregarCombos();}finally{setComboBusy(false);}
+      }
+
+
+      // A mesma configuração de combos é usada nas duas abas; evita cadastros duplicados.
+      function renderComboManager() {
+        return (
+                <section className="bg-[#161616] border border-[#D95B1E]/30 rounded-xl p-4 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 className="text-lg font-bold text-white">Combo do Dia</h2><p className="text-xs text-zinc-400 mt-1">Ofertas manuais ou programadas para o cardápio público.</p></div>
+                    <div className="flex gap-2"><button type="button" onClick={()=>carregarCombos()} disabled={comboLoading} className="px-3 py-2 rounded-lg border border-[#444] text-xs text-zinc-200">Atualizar</button><button type="button" onClick={()=>abrirCombo(null)} className="px-4 py-2 rounded-lg bg-[#D95B1E] text-xs font-bold text-white">+ Novo combo</button></div>
+                  </div>
+                  {comboError && <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-900 text-red-300 text-xs">{comboError}</div>}
+                  {comboLoading ? <p className="text-sm text-zinc-400">Carregando combos...</p> : !combos.length ? <p className="text-sm text-zinc-500 border border-dashed border-[#383838] rounded-lg p-5">Nenhum combo cadastrado. Clique em Novo combo para começar.</p> :
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{combos.map(c=><article key={c.id} className="rounded-xl border border-[#333] bg-[#202020] p-3 flex gap-3">
+                      {c.image_url ? <img src={c.image_url} alt="" className="w-24 h-24 object-cover rounded-lg shrink-0"/> : <div className="w-24 h-24 bg-[#292929] rounded-lg shrink-0 flex items-center justify-center text-zinc-500 text-xs">Sem foto</div>}
+                      <div className="flex-1 min-w-0"><div className="flex items-center flex-wrap gap-2"><strong className="text-sm text-white">{c.name}</strong><span className="text-[10px] px-2 py-0.5 rounded-full bg-[#303030] text-zinc-300">{c.mode==='automatic'?'Automático':c.mode==='manual'?(c.manual_active?'Manual ativo':'Manual pausado'):'Desativado'}</span></div><p className="text-xs text-zinc-400 mt-1">{(c.foodstrick_combo_items||[]).map(i=>`${i.quantity} × ${produtos.find(p=>p.id===i.product_id)?.nome||'Produto'}`).join(' + ')}</p><p className="text-[#F28B50] font-bold mt-1">R$ {Number(c.price).toFixed(2).replace('.',',')}</p><div className="flex gap-2 mt-2"><button type="button" onClick={()=>abrirCombo(c)} className="bg-[#333] text-white rounded-lg px-3 py-1.5 text-xs">Editar</button><button type="button" disabled={comboBusy} onClick={()=>excluirCombo(c)} className="border border-red-900/70 text-red-300 rounded-lg px-3 py-1.5 text-xs">Excluir</button></div></div>
+                    </article>)}</div>}
+                  {comboEditorOpen && <form onSubmit={salvarCombo} className="border border-[#414141] bg-[#1b1b1b] rounded-xl p-4 space-y-4">
+                    <div className="flex items-center justify-between"><h3 className="font-bold text-white">{comboForm.id?'Editar combo':'Cadastrar combo'}</h3><button type="button" onClick={()=>{setComboEditorOpen(false);setComboError('')}} className="text-zinc-400 text-xs">Fechar ✕</button></div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <label className="text-xs text-zinc-300">Nome do combo<input required maxLength="120" value={comboForm.name} onChange={e=>setComboForm(f=>({...f,name:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="Combo Família"/></label>
+                      <label className="text-xs text-zinc-300">Preço especial (R$)<input required type="number" min="0.01" step="0.01" value={comboForm.price} onChange={e=>setComboForm(f=>({...f,price:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"/></label>
+                    </div>
+                    <label className="block text-xs text-zinc-300">Descrição<textarea rows="2" value={comboForm.description} onChange={e=>setComboForm(f=>({...f,description:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"/></label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3"><label className="text-xs text-zinc-300">Foto do combo<input type="file" accept="image/*" onChange={carregarFotoCombo} className="mt-1 block w-full text-xs text-zinc-300"/></label><label className="text-xs text-zinc-300">Ou URL da foto<input type="url" value={comboForm.image_url.startsWith('data:')?'':comboForm.image_url} onChange={e=>setComboForm(f=>({...f,image_url:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="https://..."/></label></div>
+                    {comboForm.image_url && <img src={comboForm.image_url} alt="Prévia do combo" className="w-40 h-28 object-cover rounded-lg"/>}
+                    <div><div className="flex items-center justify-between mb-2"><h4 className="text-sm font-bold text-white">Produtos e quantidades</h4><button type="button" onClick={()=>setComboForm(f=>({...f,items:[...f.items,{product_id:'',quantity:1}]}))} className="text-xs text-[#F28B50]">+ Adicionar produto</button></div>
+                      {!comboForm.items.length && <p className="text-xs text-zinc-500">Adicione os itens que compõem o combo.</p>}
+                      <div className="space-y-2">{comboForm.items.map((item,i)=><div key={i} className="flex flex-wrap gap-2"><select value={item.product_id} onChange={e=>setComboForm(f=>({...f,items:f.items.map((x,j)=>j===i?{...x,product_id:e.target.value}:x)}))} className="flex-1 min-w-[150px] bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"><option value="">Escolha o produto</option>{produtos.filter(p=>p.company_id===effectiveCompanyId||(effectiveCompanyId==='cozinha-brasileira'&&!p.company_id)).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select><input aria-label="Quantidade" type="number" min="1" step="1" value={item.quantity} onChange={e=>setComboForm(f=>({...f,items:f.items.map((x,j)=>j===i?{...x,quantity:e.target.value}:x)}))} className="w-20 bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"/><button type="button" onClick={()=>setComboForm(f=>({...f,items:f.items.filter((_,j)=>j!==i)}))} className="text-xs text-red-300 px-2">Remover</button></div>)}</div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-[#333] pt-3">
+                      {(() => {
+                        const custo = comboForm.items.reduce((s, item) => {
+                          const p = produtos.find(p => String(p.id) === String(item.product_id));
+                          const qty = Number(item.quantity);
+                          return s + (p && Number.isFinite(qty) && qty > 0 ? Number(p.custo_unitario || 0) * qty : 0);
+                        }, 0);
+                        const preco = Number(String(comboForm.price).replace(',', '.')) || 0;
+                        const lucro = preco - custo;
+                        const margem = preco > 0 ? (lucro / preco * 100) : 0;
+                        return <>
+                          <div className="bg-[#242424] border border-[#333] rounded-lg p-3"><span className="block text-[11px] text-zinc-400">Custo dos itens</span><strong className="text-sm text-white">R$ {custo.toFixed(2).replace('.', ',')}</strong></div>
+                          <div className="bg-[#242424] border border-[#333] rounded-lg p-3"><span className="block text-[11px] text-zinc-400">Lucro bruto estimado</span><strong className={`text-sm ${lucro >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>R$ {lucro.toFixed(2).replace('.', ',')}</strong></div>
+                          <div className="bg-[#242424] border border-[#333] rounded-lg p-3"><span className="block text-[11px] text-zinc-400">Margem bruta estimada</span><strong className="text-sm text-[#F28B50]">{margem.toFixed(1).replace('.', ',')}%</strong></div>
+                        </>;
+                      })()}
+                    </div>
+                    <p className="text-[11px] text-zinc-500">Estimativa baseada no custo cadastrado em Produtos & Custos. Não inclui despesas adicionais.</p>
+                    <div className="border-t border-[#333] pt-3"><label className="block text-xs text-zinc-300">Modo de funcionamento<select value={comboForm.mode} onChange={e=>setComboForm(f=>({...f,mode:e.target.value}))} className="mt-1 block w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"><option value="disabled">Desativado</option><option value="manual">Manual</option><option value="automatic">Automático (dias e horários)</option></select></label>
+                      {comboForm.mode==='manual' && <label className="flex items-center gap-2 mt-3 text-xs text-zinc-300"><input type="checkbox" checked={comboForm.manual_active} onChange={e=>setComboForm(f=>({...f,manual_active:e.target.checked}))} className="accent-orange-600"/> Exibir combo agora</label>}
+                      {comboForm.mode==='automatic' && <div className="space-y-3 mt-3"><p className="text-xs text-zinc-400">Horário local: America/Campo_Grande. Dia 0 = domingo.</p><button type="button" onClick={()=>setComboForm(f=>({...f,schedules:[...f.schedules,{weekday:1,start_time:'11:00',end_time:'14:00'}]}))} className="text-xs text-[#F28B50]">+ Adicionar horário</button>{comboForm.schedules.map((x,i)=><div key={i} className="flex flex-wrap gap-2"><select aria-label="Dia da semana" value={x.weekday} onChange={e=>setComboForm(f=>({...f,schedules:f.schedules.map((v,j)=>j===i?{...v,weekday:Number(e.target.value)}:v)}))} className="bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white">{['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'].map((d,n)=><option key={n} value={n}>{d}</option>)}</select><input aria-label="Início" type="time" value={x.start_time} onChange={e=>setComboForm(f=>({...f,schedules:f.schedules.map((v,j)=>j===i?{...v,start_time:e.target.value}:v)}))} className="bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"/><input aria-label="Fim" type="time" value={x.end_time} onChange={e=>setComboForm(f=>({...f,schedules:f.schedules.map((v,j)=>j===i?{...v,end_time:e.target.value}:v)}))} className="bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"/><button type="button" onClick={()=>setComboForm(f=>({...f,schedules:f.schedules.filter((_,j)=>j!==i)}))} className="text-xs text-red-300">Remover</button></div>)}</div>}
+                    </div>
+                    <div className="flex flex-wrap gap-2"><button type="submit" disabled={comboBusy} className="bg-[#D95B1E] text-white rounded-lg px-5 py-3 text-sm font-bold disabled:opacity-50">{comboBusy?'Salvando...':'Salvar combo'}</button><button type="button" onClick={()=>setComboEditorOpen(false)} className="border border-[#444] text-zinc-300 rounded-lg px-4 py-3 text-sm">Cancelar</button></div>
+                  </form>}
+                </section>
+        );
       }
 
       async function carregarAdicionais(compId = effectiveCompanyId) {
@@ -2305,6 +2363,9 @@
       const isSupportSessionActive = Boolean(impersonatedCompany || adminInsideNotification);
 
       useEffect(() => {
+        if (isAuthenticated && abaAtiva === 'produtos' && effectiveCompanyId && effectiveCompanyId !== 'foodstrick-master') {
+          carregarCombos(effectiveCompanyId);
+        }
         if (isAuthenticated && abaAtiva === 'cardapio' && effectiveCompanyId && effectiveCompanyId !== 'foodstrick-master') {
           carregarConfiguracaoCardapio(effectiveCompanyId);
           carregarCombos(effectiveCompanyId);
@@ -3066,6 +3127,8 @@
                     </div>
                   </div>
                 </form>
+                )}
+                {tipoCadastroProduto === 'combo' && <div className="mb-6">{renderComboManager()}</div>}
 
                 <div className="bg-[#161616] border border-[#262626] rounded-xl p-4 sm:p-5 overflow-hidden shadow-sm">
                   <h2 className="text-xs sm:text-sm font-bold text-white mb-3">Histórico Completo</h2>
@@ -3109,6 +3172,11 @@
             {abaAtiva === 'produtos' && (!isSuperAdmin || impersonatedCompany) && (
               <div className="max-w-6xl">
                 <header className="mb-5"><h1 className="text-xl sm:text-2xl font-bold text-white">Produtos & Cardápio</h1></header>
+                <div className="flex flex-wrap items-center gap-2 mb-4" aria-label="Tipo de cadastro">
+                  <button type="button" onClick={() => { setTipoCadastroProduto('produto'); setComboEditorOpen(false); }} aria-pressed={tipoCadastroProduto === 'produto'} className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors ${tipoCadastroProduto === 'produto' ? 'bg-[#D95B1E] text-white' : 'bg-[#242424] text-zinc-300 border border-[#383838]'}`}>Produto individual</button>
+                  <button type="button" onClick={() => { setTipoCadastroProduto('combo'); abrirCombo(null); }} aria-pressed={tipoCadastroProduto === 'combo'} className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-colors ${tipoCadastroProduto === 'combo' ? 'bg-[#D95B1E] text-white' : 'bg-[#242424] text-zinc-300 border border-[#383838]'}`}>Combo</button>
+                </div>
+                {tipoCadastroProduto === 'produto' && (
                 <form onSubmit={handleSalvarProduto} className="bg-[#161616] border border-[#262626] p-4 sm:p-6 rounded-xl mb-6 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     <div>
@@ -3341,37 +3409,7 @@
                 </section>
 
                 {/* GERENCIAMENTO DE COMBOS - sem alterar o formulário de cardápio existente */}
-                <section className="bg-[#161616] border border-[#D95B1E]/30 rounded-xl p-4 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 className="text-lg font-bold text-white">Combo do Dia</h2><p className="text-xs text-zinc-400 mt-1">Ofertas manuais ou programadas para o cardápio público.</p></div>
-                    <div className="flex gap-2"><button type="button" onClick={()=>carregarCombos()} disabled={comboLoading} className="px-3 py-2 rounded-lg border border-[#444] text-xs text-zinc-200">Atualizar</button><button type="button" onClick={()=>abrirCombo(null)} className="px-4 py-2 rounded-lg bg-[#D95B1E] text-xs font-bold text-white">+ Novo combo</button></div>
-                  </div>
-                  {comboError && <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-900 text-red-300 text-xs">{comboError}</div>}
-                  {comboLoading ? <p className="text-sm text-zinc-400">Carregando combos...</p> : !combos.length ? <p className="text-sm text-zinc-500 border border-dashed border-[#383838] rounded-lg p-5">Nenhum combo cadastrado. Clique em Novo combo para começar.</p> :
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{combos.map(c=><article key={c.id} className="rounded-xl border border-[#333] bg-[#202020] p-3 flex gap-3">
-                      {c.image_url ? <img src={c.image_url} alt="" className="w-24 h-24 object-cover rounded-lg shrink-0"/> : <div className="w-24 h-24 bg-[#292929] rounded-lg shrink-0 flex items-center justify-center text-zinc-500 text-xs">Sem foto</div>}
-                      <div className="flex-1 min-w-0"><div className="flex items-center flex-wrap gap-2"><strong className="text-sm text-white">{c.name}</strong><span className="text-[10px] px-2 py-0.5 rounded-full bg-[#303030] text-zinc-300">{c.mode==='automatic'?'Automático':c.mode==='manual'?(c.manual_active?'Manual ativo':'Manual pausado'):'Desativado'}</span></div><p className="text-xs text-zinc-400 mt-1">{(c.foodstrick_combo_items||[]).map(i=>`${i.quantity} × ${produtos.find(p=>p.id===i.product_id)?.nome||'Produto'}`).join(' + ')}</p><p className="text-[#F28B50] font-bold mt-1">R$ {Number(c.price).toFixed(2).replace('.',',')}</p><div className="flex gap-2 mt-2"><button type="button" onClick={()=>abrirCombo(c)} className="bg-[#333] text-white rounded-lg px-3 py-1.5 text-xs">Editar</button><button type="button" disabled={comboBusy} onClick={()=>excluirCombo(c)} className="border border-red-900/70 text-red-300 rounded-lg px-3 py-1.5 text-xs">Excluir</button></div></div>
-                    </article>)}</div>}
-                  {comboEditorOpen && <form onSubmit={salvarCombo} className="border border-[#414141] bg-[#1b1b1b] rounded-xl p-4 space-y-4">
-                    <div className="flex items-center justify-between"><h3 className="font-bold text-white">{comboForm.id?'Editar combo':'Cadastrar combo'}</h3><button type="button" onClick={()=>{setComboEditorOpen(false);setComboError('')}} className="text-zinc-400 text-xs">Fechar ✕</button></div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <label className="text-xs text-zinc-300">Nome do combo<input required maxLength="120" value={comboForm.name} onChange={e=>setComboForm(f=>({...f,name:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="Combo Família"/></label>
-                      <label className="text-xs text-zinc-300">Preço especial (R$)<input required type="number" min="0.01" step="0.01" value={comboForm.price} onChange={e=>setComboForm(f=>({...f,price:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"/></label>
-                    </div>
-                    <label className="block text-xs text-zinc-300">Descrição<textarea rows="2" value={comboForm.description} onChange={e=>setComboForm(f=>({...f,description:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"/></label>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3"><label className="text-xs text-zinc-300">Foto do combo<input type="file" accept="image/*" onChange={carregarFotoCombo} className="mt-1 block w-full text-xs text-zinc-300"/></label><label className="text-xs text-zinc-300">Ou URL da foto<input type="url" value={comboForm.image_url.startsWith('data:')?'':comboForm.image_url} onChange={e=>setComboForm(f=>({...f,image_url:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="https://..."/></label></div>
-                    {comboForm.image_url && <img src={comboForm.image_url} alt="Prévia do combo" className="w-40 h-28 object-cover rounded-lg"/>}
-                    <div><div className="flex items-center justify-between mb-2"><h4 className="text-sm font-bold text-white">Produtos e quantidades</h4><button type="button" onClick={()=>setComboForm(f=>({...f,items:[...f.items,{product_id:'',quantity:1}]}))} className="text-xs text-[#F28B50]">+ Adicionar produto</button></div>
-                      {!comboForm.items.length && <p className="text-xs text-zinc-500">Adicione os itens que compõem o combo.</p>}
-                      <div className="space-y-2">{comboForm.items.map((item,i)=><div key={i} className="flex flex-wrap gap-2"><select value={item.product_id} onChange={e=>setComboForm(f=>({...f,items:f.items.map((x,j)=>j===i?{...x,product_id:e.target.value}:x)}))} className="flex-1 min-w-[150px] bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"><option value="">Escolha o produto</option>{produtos.filter(p=>p.company_id===effectiveCompanyId||(effectiveCompanyId==='cozinha-brasileira'&&!p.company_id)).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select><input aria-label="Quantidade" type="number" min="1" step="1" value={item.quantity} onChange={e=>setComboForm(f=>({...f,items:f.items.map((x,j)=>j===i?{...x,quantity:e.target.value}:x)}))} className="w-20 bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"/><button type="button" onClick={()=>setComboForm(f=>({...f,items:f.items.filter((_,j)=>j!==i)}))} className="text-xs text-red-300 px-2">Remover</button></div>)}</div>
-                    </div>
-                    <div className="border-t border-[#333] pt-3"><label className="block text-xs text-zinc-300">Modo de funcionamento<select value={comboForm.mode} onChange={e=>setComboForm(f=>({...f,mode:e.target.value}))} className="mt-1 block w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"><option value="disabled">Desativado</option><option value="manual">Manual</option><option value="automatic">Automático (dias e horários)</option></select></label>
-                      {comboForm.mode==='manual' && <label className="flex items-center gap-2 mt-3 text-xs text-zinc-300"><input type="checkbox" checked={comboForm.manual_active} onChange={e=>setComboForm(f=>({...f,manual_active:e.target.checked}))} className="accent-orange-600"/> Exibir combo agora</label>}
-                      {comboForm.mode==='automatic' && <div className="space-y-3 mt-3"><p className="text-xs text-zinc-400">Horário local: America/Campo_Grande. Dia 0 = domingo.</p><button type="button" onClick={()=>setComboForm(f=>({...f,schedules:[...f.schedules,{weekday:1,start_time:'11:00',end_time:'14:00'}]}))} className="text-xs text-[#F28B50]">+ Adicionar horário</button>{comboForm.schedules.map((x,i)=><div key={i} className="flex flex-wrap gap-2"><select aria-label="Dia da semana" value={x.weekday} onChange={e=>setComboForm(f=>({...f,schedules:f.schedules.map((v,j)=>j===i?{...v,weekday:Number(e.target.value)}:v)}))} className="bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white">{['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'].map((d,n)=><option key={n} value={n}>{d}</option>)}</select><input aria-label="Início" type="time" value={x.start_time} onChange={e=>setComboForm(f=>({...f,schedules:f.schedules.map((v,j)=>j===i?{...v,start_time:e.target.value}:v)}))} className="bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"/><input aria-label="Fim" type="time" value={x.end_time} onChange={e=>setComboForm(f=>({...f,schedules:f.schedules.map((v,j)=>j===i?{...v,end_time:e.target.value}:v)}))} className="bg-[#262626] border border-[#444] rounded-lg p-2 text-xs text-white"/><button type="button" onClick={()=>setComboForm(f=>({...f,schedules:f.schedules.filter((_,j)=>j!==i)}))} className="text-xs text-red-300">Remover</button></div>)}</div>}
-                    </div>
-                    <div className="flex flex-wrap gap-2"><button type="submit" disabled={comboBusy} className="bg-[#D95B1E] text-white rounded-lg px-5 py-3 text-sm font-bold disabled:opacity-50">{comboBusy?'Salvando...':'Salvar combo'}</button><button type="button" onClick={()=>setComboEditorOpen(false)} className="border border-[#444] text-zinc-300 rounded-lg px-4 py-3 text-sm">Cancelar</button></div>
-                  </form>}
-                </section>
+                {renderComboManager()}
 
                 <form onSubmit={salvarConfiguracaoCardapio} className="bg-[#161616] border border-[#262626] rounded-xl p-4 sm:p-6 space-y-4">
                   <h2 className="font-bold text-white">Aparência e funcionamento</h2>
