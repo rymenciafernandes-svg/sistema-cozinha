@@ -1203,7 +1203,7 @@
       const [meatError, setMeatError] = useState('');
 
       // Combo do Dia: gerenciamento isolado por empresa.
-      const comboVazio = () => ({ id:null, name:'', description:'', image_url:'', price:'', mode:'disabled', manual_active:false, timezone:'America/Campo_Grande', items:[], schedules:[] });
+      const comboVazio = () => ({ id:null, name:'', choice_group:'', description:'', image_url:'', price:'', mode:'disabled', manual_active:false, timezone:'America/Campo_Grande', items:[], schedules:[] });
       const [combos, setCombos] = useState([]);
       const [comboForm, setComboForm] = useState(comboVazio);
       const [comboBusy, setComboBusy] = useState(false);
@@ -1539,7 +1539,7 @@
       function abrirCombo(combo) {
         setComboError('');
         if (!combo) setComboForm(comboVazio());
-        else setComboForm({id:combo.id,name:combo.name||'',description:combo.description||'',image_url:combo.image_url||'',price:String(combo.price??''),mode:combo.mode||'disabled',manual_active:!!combo.manual_active,timezone:combo.timezone||'America/Campo_Grande',items:(combo.foodstrick_combo_items||[]).map(i=>({product_id:i.product_id,quantity:i.quantity})),schedules:(combo.foodstrick_combo_schedules||[]).map(x=>({weekday:x.weekday,start_time:String(x.start_time).slice(0,5),end_time:String(x.end_time).slice(0,5)}))});
+        else setComboForm({id:combo.id,name:combo.name||'',choice_group:combo.choice_group||'',description:combo.description||'',image_url:combo.image_url||'',price:String(combo.price??''),mode:combo.mode||'disabled',manual_active:!!combo.manual_active,timezone:combo.timezone||'America/Campo_Grande',items:(combo.foodstrick_combo_items||[]).map(i=>({product_id:i.product_id,quantity:i.quantity})),schedules:(combo.foodstrick_combo_schedules||[]).map(x=>({weekday:x.weekday,start_time:String(x.start_time).slice(0,5),end_time:String(x.end_time).slice(0,5)}))});
         setComboEditorOpen(true);
       }
 
@@ -1557,13 +1557,14 @@
         const price=Number(String(comboForm.price).replace(',','.'));
         const items=comboForm.items.filter(i=>i.product_id).map(i=>({product_id:i.product_id,quantity:Number(i.quantity)}));
         if(!comboForm.name.trim()||!Number.isFinite(price)||price<=0){setComboError('Informe nome e preço maior que zero.');return;}
+        if(comboForm.choice_group!=='' && comboForm.choice_group.trim().length<2){setComboError('Informe um nome de grupo com pelo menos dois caracteres.');return;}
         if(!items.length||items.some(i=>!Number.isInteger(i.quantity)||i.quantity<1)||new Set(items.map(i=>i.product_id)).size!==items.length){setComboError('Selecione produtos diferentes e quantidades inteiras positivas.');return;}
         if(items.some(i=>!produtos.some(p=>p.id===i.product_id && (p.company_id===effectiveCompanyId || (effectiveCompanyId==='cozinha-brasileira'&&!p.company_id))))){setComboError('Há produtos que não pertencem à empresa.');return;}
         const schedules=comboForm.schedules.map(x=>({weekday:Number(x.weekday),start_time:x.start_time,end_time:x.end_time}));
         if(comboForm.mode==='automatic' && (!schedules.length || schedules.some(x=>!Number.isInteger(x.weekday)||x.weekday<0||x.weekday>6||!/^\d{2}:\d{2}$/.test(x.start_time)||!/^\d{2}:\d{2}$/.test(x.end_time)||x.start_time>=x.end_time))){setComboError('Configure ao menos um horário válido (início anterior ao fim).');return;}
         setComboBusy(true);
         try {
-          const payload={company_id:effectiveCompanyId,name:comboForm.name.trim(),description:comboForm.description.trim(),image_url:comboForm.image_url||null,price,mode:comboForm.mode,manual_active:comboForm.mode==='manual'?!!comboForm.manual_active:false,timezone:comboForm.timezone};
+          const payload={company_id:effectiveCompanyId,name:comboForm.name.trim(),choice_group:comboForm.choice_group.trim()||null,description:comboForm.description.trim(),image_url:comboForm.image_url||null,price,mode:comboForm.mode,manual_active:comboForm.mode==='manual'?!!comboForm.manual_active:false,timezone:comboForm.timezone};
           let id=comboForm.id;
           if(id){
             const {data,error}=await supabaseClient.from('foodstrick_combos').update(payload).eq('id',id).eq('company_id',effectiveCompanyId).select('id').single();
@@ -1608,20 +1609,24 @@
         return (
                 <section className="bg-[#161616] border border-[#D95B1E]/30 rounded-xl p-4 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 className="text-lg font-bold text-white">Combo do Dia</h2><p className="text-xs text-zinc-400 mt-1">Ofertas manuais ou programadas para o cardápio público.</p></div>
+                    <div><h2 className="text-lg font-bold text-white">Combo do Dia</h2><p className="text-xs text-zinc-400 mt-1">Combos fixos e personalizáveis, com ativação manual ou programada.</p></div>
                     <div className="flex gap-2"><button type="button" onClick={()=>carregarCombos()} disabled={comboLoading} className="px-3 py-2 rounded-lg border border-[#444] text-xs text-zinc-200">Atualizar</button><button type="button" onClick={()=>abrirCombo(null)} className="px-4 py-2 rounded-lg bg-[#D95B1E] text-xs font-bold text-white">+ Novo combo</button></div>
                   </div>
                   {comboError && <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-900 text-red-300 text-xs">{comboError}</div>}
                   {comboLoading ? <p className="text-sm text-zinc-400">Carregando combos...</p> : !combos.length ? <p className="text-sm text-zinc-500 border border-dashed border-[#383838] rounded-lg p-5">Nenhum combo cadastrado. Clique em Novo combo para começar.</p> :
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{combos.map(c=><article key={c.id} className="rounded-xl border border-[#333] bg-[#202020] p-3 flex gap-3">
                       {c.image_url ? <img src={c.image_url} alt="" className="w-24 h-24 object-cover rounded-lg shrink-0"/> : <div className="w-24 h-24 bg-[#292929] rounded-lg shrink-0 flex items-center justify-center text-zinc-500 text-xs">Sem foto</div>}
-                      <div className="flex-1 min-w-0"><div className="flex items-center flex-wrap gap-2"><strong className="text-sm text-white">{c.name}</strong><span className="text-[10px] px-2 py-0.5 rounded-full bg-[#303030] text-zinc-300">{c.mode==='automatic'?'Automático':c.mode==='manual'?(c.manual_active?'Manual ativo':'Manual pausado'):'Desativado'}</span></div><p className="text-xs text-zinc-400 mt-1">{(c.foodstrick_combo_items||[]).map(i=>`${i.quantity} × ${produtos.find(p=>p.id===i.product_id)?.nome||'Produto'}`).join(' + ')}</p><p className="text-[#F28B50] font-bold mt-1">R$ {Number(c.price).toFixed(2).replace('.',',')}</p><div className="flex gap-2 mt-2"><button type="button" onClick={()=>abrirCombo(c)} className="bg-[#333] text-white rounded-lg px-3 py-1.5 text-xs">Editar</button><button type="button" disabled={comboBusy} onClick={()=>excluirCombo(c)} className="border border-red-900/70 text-red-300 rounded-lg px-3 py-1.5 text-xs">Excluir</button></div></div>
+                      <div className="flex-1 min-w-0"><div className="flex items-center flex-wrap gap-2"><strong className="text-sm text-white">{c.name}</strong>{c.choice_group && <span className="text-[10px] text-[#F28B50]">{c.choice_group} · Variação</span>}<span className="text-[10px] px-2 py-0.5 rounded-full bg-[#303030] text-zinc-300">{c.mode==='automatic'?'Automático':c.mode==='manual'?(c.manual_active?'Manual ativo':'Manual pausado'):'Desativado'}</span></div><p className="text-xs text-zinc-400 mt-1">{(c.foodstrick_combo_items||[]).map(i=>`${i.quantity} × ${produtos.find(p=>p.id===i.product_id)?.nome||'Produto'}`).join(' + ')}</p><p className="text-[#F28B50] font-bold mt-1">R$ {Number(c.price).toFixed(2).replace('.',',')}</p><div className="flex gap-2 mt-2"><button type="button" onClick={()=>abrirCombo(c)} className="bg-[#333] text-white rounded-lg px-3 py-1.5 text-xs">Editar</button>{c.choice_group && <button type="button" disabled={comboBusy} onClick={()=>{abrirCombo(c);setComboForm(f=>({...f,id:null,name:c.name+" - nova opção",mode:"disabled",manual_active:false}));}} className="bg-[#333] text-white rounded-lg px-3 py-1.5 text-xs">Duplicar opção</button>}<button type="button" disabled={comboBusy} onClick={()=>excluirCombo(c)} className="border border-red-900/70 text-red-300 rounded-lg px-3 py-1.5 text-xs">Excluir</button></div></div>
                     </article>)}</div>}
                   {comboEditorOpen && <form onSubmit={salvarCombo} className="border border-[#414141] bg-[#1b1b1b] rounded-xl p-4 space-y-4">
                     <div className="flex items-center justify-between"><h3 className="font-bold text-white">{comboForm.id?'Editar combo':'Cadastrar combo'}</h3><button type="button" onClick={()=>{setComboEditorOpen(false);setComboError('')}} className="text-zinc-400 text-xs">Fechar ✕</button></div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <label className="text-xs text-zinc-300">Nome do combo<input required maxLength="120" value={comboForm.name} onChange={e=>setComboForm(f=>({...f,name:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="Combo Família"/></label>
                       <label className="text-xs text-zinc-300">Preço especial (R$)<input required type="number" min="0.01" step="0.01" value={comboForm.price} onChange={e=>setComboForm(f=>({...f,price:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"/></label>
+                    </div>
+                    <div className="border border-[#444] rounded-lg p-3 space-y-2">
+                      <label className="block text-xs text-zinc-300">Tipo de combo<select value={comboForm.choice_group ? 'personalizavel' : 'fixo'} onChange={e=>setComboForm(f=>({...f,choice_group:e.target.value==='personalizavel'?(f.choice_group||'Novo grupo'):''}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"><option value="fixo">Fixo</option><option value="personalizavel">Personalizável — opções de composição</option></select></label>
+                      {comboForm.choice_group!=='' && <><label className="block text-xs text-zinc-300">Nome do grupo (igual para todas as variações)<input required maxLength="120" value={comboForm.choice_group} onChange={e=>setComboForm(f=>({...f,choice_group:e.target.value||' '}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="Ex.: Combo Família"/></label><p className="text-xs text-zinc-400">Cadastre cada opção com sua composição completa, preço e nome descritivo (ex.: Família com Coca-Cola, Família com Sprite). As opções ativas do mesmo grupo aparecem juntas no cardápio, e o cliente escolhe antes de adicionar.</p></>}
                     </div>
                     <label className="block text-xs text-zinc-300">Descrição<textarea rows="2" value={comboForm.description} onChange={e=>setComboForm(f=>({...f,description:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white"/></label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3"><label className="text-xs text-zinc-300">Foto do combo<input type="file" accept="image/*" onChange={carregarFotoCombo} className="mt-1 block w-full text-xs text-zinc-300"/></label><label className="text-xs text-zinc-300">Ou URL da foto<input type="url" value={comboForm.image_url.startsWith('data:')?'':comboForm.image_url} onChange={e=>setComboForm(f=>({...f,image_url:e.target.value}))} className="mt-1 w-full bg-[#262626] border border-[#444] rounded-lg p-3 text-white" placeholder="https://..."/></label></div>
