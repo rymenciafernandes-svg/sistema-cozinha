@@ -1507,17 +1507,21 @@
         const prodsMap = new Map(produtos.map(p => [p.id, p]));
         lancamentosAtivos.forEach(venda => {
           if (venda.tipo !== 'Venda') return;
-          const prod = prodsMap.get(venda.produto_id);
+          const componentes = venda.combo_id && Array.isArray(venda.combo_componentes) ? venda.combo_componentes : [{product_id:venda.produto_id,quantity:1}];
+          componentes.forEach(componente => {
+          const prod = prodsMap.get(componente.product_id);
+          const fator = Number(componente.quantity || 1) * Number(venda.quantidade || 1);
           if (prod && Array.isArray(prod.ingredientes)) {
             prod.ingredientes.forEach(ing => {
               const num = parseFloat(ing.quantidade) || 1;
-              const totalQtd = num * Number(venda.quantidade || 1);
+              const totalQtd = num * fator;
               const unidade = String(ing.quantidade).replace(/[0-9.,]/g, '').trim() || 'un';
               if (!mapa[ing.nome]) mapa[ing.nome] = { qtd: 0, unidade: unidade, custoTotal: 0 };
               mapa[ing.nome].qtd += totalQtd;
-              mapa[ing.nome].custoTotal += (Number(ing.custo || 0) * Number(venda.quantidade || 1));
+              mapa[ing.nome].custoTotal += (Number(ing.custo || 0) * fator);
             });
           }
+          });
         });
         return Object.entries(mapa).sort((a, b) => b[1].qtd - a[1].qtd);
       }, [lancamentosAtivos, produtos]);
@@ -2007,13 +2011,24 @@
         e.preventDefault();
         const compTarget = effectiveCompanyId || 'cozinha-brasileira';
         let total = 0, custo = 0, desc = novoLancamento.descricao;
+        const comboId = novoLancamento.tipo === 'Venda' && String(novoLancamento.produto_id).startsWith('combo:') ? String(novoLancamento.produto_id).slice(6) : null;
 
         if (novoLancamento.tipo === 'Venda') {
-          const prod = produtos.find(p => p.id === novoLancamento.produto_id);
-          if (!prod) return alert('Selecione um produto.');
-          desc = prod.nome;
-          total = Number(prod.preco_venda) * Number(novoLancamento.quantidade);
-          custo = Number(prod.custo_unitario) * Number(novoLancamento.quantidade);
+          if (comboId) {
+            const combo = combos.find(c => c.id === comboId && c.company_id === compTarget);
+            const quantidade = Number(novoLancamento.quantidade);
+            if (!combo || !combo.foodstrick_combo_items?.length) return alert('Selecione um combo com composição válida.');
+            if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 10000) return alert('Informe uma quantidade inteira válida.');
+            desc = 'Combo: ' + combo.name;
+            total = Number(combo.price) * quantidade;
+            // O banco calcula novamente preço e custo e grava a composição histórica.
+          } else {
+            const prod = produtos.find(p => p.id === novoLancamento.produto_id);
+            if (!prod) return alert('Selecione um produto ou combo.');
+            desc = prod.nome;
+            total = Number(prod.preco_venda) * Number(novoLancamento.quantidade);
+            custo = Number(prod.custo_unitario) * Number(novoLancamento.quantidade);
+          }
         } else {
           total = Number(novoLancamento.valor_despesa);
         }
@@ -2023,7 +2038,8 @@
           data: novoLancamento.data, 
           tipo: novoLancamento.tipo,
           descricao: desc, 
-          produto_id: novoLancamento.tipo === 'Venda' ? novoLancamento.produto_id : null,
+          produto_id: novoLancamento.tipo === 'Venda' && !comboId ? novoLancamento.produto_id : null,
+          ...(comboId ? {combo_id: comboId} : {}),
           quantidade: novoLancamento.tipo === 'Venda' ? Number(novoLancamento.quantidade) : null,
           pagamento: novoLancamento.pagamento, 
           canal_categoria: novoLancamento.canal_categoria,
@@ -2368,7 +2384,7 @@
       const isSupportSessionActive = Boolean(impersonatedCompany || adminInsideNotification);
 
       useEffect(() => {
-        if (isAuthenticated && abaAtiva === 'produtos' && effectiveCompanyId && effectiveCompanyId !== 'foodstrick-master') {
+        if (isAuthenticated && ['produtos','lancamentos'].includes(abaAtiva) && effectiveCompanyId && effectiveCompanyId !== 'foodstrick-master') {
           carregarCombos(effectiveCompanyId);
         }
         if (isAuthenticated && abaAtiva === 'cardapio' && effectiveCompanyId && effectiveCompanyId !== 'foodstrick-master') {
@@ -3084,11 +3100,15 @@
                     </div>
                     {novoLancamento.tipo === 'Venda' ? (
                       <div className="sm:col-span-2">
-                        <label className="block text-[11px] font-medium text-zinc-400 mb-1">Produto</label>
+                        <label className="block text-[11px] font-medium text-zinc-400 mb-1">Produto ou combo</label>
                         <select value={novoLancamento.produto_id} onChange={e => setNovoLancamento({...novoLancamento, produto_id: e.target.value})} className="w-full bg-[#202020] border border-[#333] rounded-lg p-2.5 text-base md:text-xs text-white outline-none" required>
-                          <option value="">Selecione o produto...</option>
-                          {produtos.map(p => <option key={p.id} value={p.id}>{p.nome} (R$ {Number(p.preco_venda).toFixed(2)})</option>)}
+                          <option value="">Selecione um produto ou combo...</option>
+                          {combos.some(c=>c.company_id===effectiveCompanyId && c.foodstrick_combo_items?.length && Number(c.price)>0) && <optgroup label="Combos">{combos.filter(c=>c.company_id===effectiveCompanyId && c.foodstrick_combo_items?.length && Number(c.price)>0).map(c=><option key={c.id} value={'combo:'+c.id}>{c.choice_group ? c.choice_group + ' — ' : ''}{c.name} (R$ {Number(c.price).toFixed(2)})</option>)}</optgroup>}
+                          <optgroup label="Produtos individuais">{produtos.map(p => <option key={p.id} value={p.id}>{p.nome} (R$ {Number(p.preco_venda).toFixed(2)})</option>)}</optgroup>
                         </select>
+                        {comboLoading && <p className="mt-1 text-[10px] text-zinc-400">Carregando combos...</p>}
+                        {comboError && <p className="mt-1 text-[10px] text-red-300">{comboError} <button type="button" className="underline" onClick={()=>carregarCombos()}>Tentar novamente</button></p>}
+                        {String(novoLancamento.produto_id).startsWith('combo:') && (()=>{const c=combos.find(c=>'combo:'+c.id===novoLancamento.produto_id && c.company_id===effectiveCompanyId);return c ? <p className="mt-1 text-xs text-zinc-400">{(c.foodstrick_combo_items||[]).map(i=>i.quantity+'× '+(produtos.find(p=>p.id===i.product_id)?.nome||'Produto')).join(' · ')}</p>:null;})()}
                       </div>
                     ) : (
                       <>
